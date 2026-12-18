@@ -1,0 +1,5 @@
+node_modules/
+dist/
+public/toolchain/
+test-results/
+playwright-report/
