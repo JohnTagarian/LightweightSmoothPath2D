@@ -5,5 +5,5 @@ export function adapt(name: string, source: string) {
   const args = robot ? 'simX, simY, c.vx, c.vy, simYaw' : 'odomX, odomY, c.vx, c.vy, NAN'
   const anchor = robot ? /^  driveRobot\(cy .*$/m : /^  .*driveWorld\(c\.vx, c\.vy\);.*$/m
   if (!anchor.test(source)) throw Error('Missing drive call in ' + name)
-  return source.replace(anchor, '$&\n  simTrace(' + args + ', path.progress(), c.done);')
+  return source.replace(anchor, '$&\n  simTrace(' + args + ', path.progress(), c.done, &path);')
 }

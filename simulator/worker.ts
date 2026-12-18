@@ -6,13 +6,14 @@ import type { Trace } from './runtime'
 function parse(output: string): Trace {
   const samples: Trace['samples'] = []
   const log = output.replace(/\x1e([^\n]*)\n/g, (_, row: string) => {
-    const [ms,x,y,vx,vy,yaw,progress,done] = row.split(' ').map(Number)
+    const [ms,x,y,vx,vy,yaw,progress,done,gx,gy,tolerance] = row.split(' ').map(Number)
     if (![ms,x,y,vx,vy].every(Number.isFinite)) throw Error('Invalid simTrace coordinates')
     if (samples.length >= 65000) throw Error('Too many samples')
     samples.push({ms,x,y,vx,vy,
       ...(Number.isFinite(yaw) && {yaw}),
       ...(Number.isFinite(progress) && {progress}),
       ...(done >= 0 && {done: Boolean(done)}),
+      ...([gx,gy,tolerance].every(Number.isFinite) && {goal: {x: gx, y: gy, tolerance}}),
     })
     return ''
   })

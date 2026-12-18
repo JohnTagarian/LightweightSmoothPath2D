@@ -38,6 +38,8 @@ void loop(){
     const after = await play(source + 'void loop(){if(millis()==10){driveWorld(5,0);driveWorld(2,0);}}')
     return [end, redirected, stopped, after] as const
   }, curve)
+  expect(end.goal).toMatchObject({x: 2, y: 5})
+  expect(redirected.goal).toMatchObject({x: -1, y: 0})
   expect(end.done).toBe(true)
   expect(end.ms).toBeLessThan(10000) // Default loop stops on arrival, before the 15 s horizon.
   expect(Math.hypot(end.x - 2, end.y - 5)).toBeLessThan(0.02)
@@ -90,6 +92,16 @@ test('all eight full sketches agree with g++', async ({page}, info) => {
     const expected = rows.filter(row => row[7] === 1)
     expect(events.length).toBe(expected.length)
     events.forEach((ms, i) => expect(Math.abs(ms-expected[i][0])).toBeLessThanOrEqual(10))
+    if (name === 'ToleranceDone') {
+      const goals = trace.samples.filter(s => s.done).map(s => s.goal)
+      expect(goals.map(g => [g?.x, g?.y])).toEqual([[2,0], [2,1.5], [0,0]])
+      expect(goals.map(g => g?.tolerance.toFixed(3))).toEqual(['0.100','0.020','0.005'])
+    }
+    if (name === 'CommandControl') {
+      expect(trace.samples[0].goal).toMatchObject({x: 4, y: 0})
+      expect(trace.samples.some(s => s.goal?.x === 2 && s.goal.y === 2)).toBe(true)
+      expect(trace.samples.at(-1)?.goal).toBeUndefined()
+    }
     if (name === 'CurvedPath') expect(trace.console).toContain('semicircle done')
     if (name === 'RobotTemplate') expect(trace.samples.at(-1)!.yaw).toBeGreaterThan(0)
   }

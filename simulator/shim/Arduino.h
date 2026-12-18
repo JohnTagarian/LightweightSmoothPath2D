@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <math.h>
+#include "SmoothPath.h"
 
 #define PI 3.14159265358979323846
 static uint32_t simMs = 0;
@@ -31,9 +32,11 @@ struct SimSerial {
 
 // Record separator keeps trace rows separate even after Serial.print without newline.
 void simTrace(float x, float y, float vx, float vy, float yaw = NAN,
-              float progress = NAN, int done = -1) {
-  ::printf("\036%u %.9g %.9g %.9g %.9g %.9g %.9g %d\n",
-           millis(), x, y, vx, vy, yaw, progress, done);
+              float progress = NAN, int done = -1, const smooth_path::SmoothPath* path = nullptr) {
+  smooth_path::Vec2 goal = {NAN, NAN};
+  const float tolerance = path && path->getGoal(goal) ? path->tolerance() : NAN;
+  ::printf("\036%u %.9g %.9g %.9g %.9g %.9g %.9g %d %.9g %.9g %.9g\n",
+           millis(), x, y, vx, vy, yaw, progress, done, goal.x, goal.y, tolerance);
 }
 
 #ifdef SIM_SHORT

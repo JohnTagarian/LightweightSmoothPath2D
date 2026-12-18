@@ -62,6 +62,14 @@ class SmoothPath {
   float progress() const;      // 0..1 along the path
   float pathLength() const;    // [m], 0 before the first update() of a command
 
+  // Final requested waypoint while pending, running or done. Idle leaves goal unchanged.
+  bool getGoal(Vec2& goal) const {
+    if (!waypointCount_ || (!active() && !done())) return false;
+    goal = waypoints_[waypointCount_ - 1];
+    return true;
+  }
+  float tolerance() const { return tolerance_; }  // arrival radius [m]
+
   // Optional tuning. Defaults: ratios 0.2 / 0.6 / 0.2, min velocity 0.2 m/s, corner radius 0.3 m,
   // tolerance 0.02 m, lateral gain 2.0 1/s.
   void setMaxVelocity(float v);

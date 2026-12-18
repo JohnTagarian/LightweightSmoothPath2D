@@ -10,7 +10,7 @@ template<typename = void> void loop() {
 int main() {
   setup();
 #ifdef SIM_SHORT
-  simTrace(odomX, odomY, 0, 0, NAN, path.progress(), path.done());
+  simTrace(odomX, odomY, 0, 0, NAN, path.progress(), path.done(), &path);
 #else
   if (!simFinished) loop(); // let sketches initialize static timers at t=0
 #endif
@@ -22,7 +22,7 @@ int main() {
 #ifdef SIM_SHORT
     odomX += simVx * 0.01f;
     odomY += simVy * 0.01f;
-    simTrace(odomX, odomY, simVx, simVy, NAN, path.progress(), path.done());
+    simTrace(odomX, odomY, simVx, simVy, NAN, path.progress(), path.done(), &path);
 #endif
   }
   return 0;

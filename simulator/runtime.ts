@@ -4,6 +4,7 @@ import { adapt } from './tools/examples'
 export type Sample = {
   ms: number, x: number, y: number, vx: number, vy: number,
   yaw?: number, progress?: number, done?: boolean
+  goal?: {x: number, y: number, tolerance: number}
 }
 export type Trace = { console: string, samples: Sample[] }
 
