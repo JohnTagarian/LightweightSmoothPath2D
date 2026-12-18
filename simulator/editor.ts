@@ -42,23 +42,25 @@ export function guides(source: string) {
   let tolerance: number | undefined = 0.02
   let invalid = false
   cppLanguage.parser.parse(source).iterate({enter(ref) {
-    if (ref.type.isError || ref.name.startsWith('PreprocIf')) invalid = true
+    if (ref.type.isError || (ref.name === 'PreprocDirective' && !/^#\s*include\b/.test(text(ref.node)))) invalid = true
     if (ref.name !== 'CallExpression') return
     const [callee,args] = children(ref.node)
     if (!callee || !args) return
-    const name = text(callee)
-    if (/\.setTolerance$/.test(name)) {
+    const field = callee.getChild('FieldIdentifier')
+    if (!field) return
+    const name = text(field)
+    if (name === 'setTolerance') {
       const value = Number(text(args).slice(1,-1).replace(/f$/i,''))
       tolerance = Number.isFinite(value) ? Math.max(.001,value) : undefined
     }
-    if (/\.(moveTo|follow)$/.test(name)) calls.push(ref.node)
+    if (name === 'moveTo' || name === 'follow') calls.push(ref.node)
   }})
   if (invalid || calls.length !== 1) return
   const [callee,args] = children(calls[0])
-  if (!/^\w+\.(moveTo|follow)$/.test(text(callee))) return
+  if (!/^\w+\s*\.\s*(moveTo|follow)$/.test(text(callee))) return
   const lists = children(args)
   if (lists.length !== 1 || lists[0].name !== 'InitializerList') return
-  const pairs = text(callee).endsWith('.follow') ? children(lists[0]) : lists
+  const pairs = text(callee).endsWith('follow') ? children(lists[0]) : lists
   const points = []
   for (const pair of pairs) {
     if (pair.name !== 'InitializerList') return

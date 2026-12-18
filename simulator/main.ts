@@ -80,7 +80,7 @@ function reset(label:string) {
   const guide = guides(source())
   setGuides(guide)
   byId('hint').textContent = guide
-    ? 'Drag a waypoint to edit its coordinates.' + (guide.tolerance ? ' Goal tolerance '+guide.tolerance+' m.' : '')
+    ? 'Drag a waypoint to edit its coordinates.'
     : 'Dragging requires one moveTo or follow call with literal coordinates.'
   pause(label)
 }

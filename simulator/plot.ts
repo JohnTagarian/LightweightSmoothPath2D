@@ -91,6 +91,13 @@ export function render(trace:Trace, ms:number, pinned?:Trace) {
       left=Math.min(left,p.x); right=Math.max(right,p.x)
       top=Math.max(top,p.y); bottom=Math.min(bottom,p.y)
     }
+  // Fit all stages once so a goal change never moves the coordinate frame.
+  for (const s of trace.samples) {
+    if (!s.goal) continue
+    const {x,y,tolerance:r} = s.goal
+    left=Math.min(left,x-r); right=Math.max(right,x+r)
+    top=Math.max(top,y+r); bottom=Math.min(bottom,y-r)
+  }
   const scale = Math.min(Math.max(1,w-122)/Math.max(1,right-left),Math.max(1,h-94)/Math.max(1,top-bottom))
   const ox = w/2-(left+right)*scale/2, oy = h/2+(bottom+top)*scale/2
   project = p => ({x:ox+p.x*scale,y:oy-p.y*scale})
@@ -127,10 +134,12 @@ export function render(trace:Trace, ms:number, pinned?:Trace) {
       ctx.fillText(p.name,at.x+8,at.y)
     })
   }
-  const goal = points.at(-1)
+  const target = points.at(-1)
+  const goal = sample?.goal ?? target
+  const tolerance = sample?.goal?.tolerance ?? guide?.tolerance
+  if (goal && tolerance) dot(project(goal),tolerance*scale,'#00816e35')
+  if (target) line([origin,...points].map(project),'#8297a5',2,[6,6])
   if (goal) {
-    line([origin,...points].map(project),'#8297a5',2,[6,6])
-    if (guide?.tolerance) dot(project(goal),guide.tolerance*scale,'#00816e35')
     ctx.fillStyle=ink
     ctx.fillText('Start',ox+13,oy-8)
   }
@@ -145,11 +154,16 @@ export function render(trace:Trace, ms:number, pinned?:Trace) {
   }
   if (pinned) trail(pinned,orange)
   trail(trace,green)
-  points.forEach((p,i)=>{
+  const guideAtGoal = target && goal && Math.hypot(target.x-goal.x,target.y-goal.y)<.00001
+  const markers = goal && !guideAtGoal ? [...points,goal] : points
+  markers.forEach((p,i)=>{
     const q=project(p)
     dot(q,8,ink); dot(q,5,'white'); dot(q,2,green)
     ctx.fillStyle=ink
-    ctx.fillText((p===goal?'Goal':'P'+(i+1))+' ('+p.x+', '+p.y+')',q.x>w-120?q.x-115:q.x+13,q.y-9)
+    const label = i===markers.length-1 ? 'Goal' : 'P'+(i+1)
+    const text = label+' ('+(+p.x.toFixed(3))+', '+(+p.y.toFixed(3))+')'
+    const width = ctx.measureText(text).width
+    ctx.fillText(text,q.x+width+16>w?q.x-width-13:q.x+13,q.y-9)
   })
   if (sample || goal) {
     const p = project(sample ?? origin)
@@ -168,6 +182,7 @@ export function render(trace:Trace, ms:number, pinned?:Trace) {
   el('x').textContent=fmt(sample?.x)
   el('y').textContent=fmt(sample?.y)
   el('distance').textContent=fmt(goal && sample ? Math.hypot(goal.x-sample.x,goal.y-sample.y) : undefined)
+  el('tolerance').textContent=fmt(tolerance)
   el('progress').textContent=sample?.progress===undefined?'—':(sample.progress*100).toFixed(1)+'%'
   el('done').textContent=sample?.done?.toString() ?? '—'
   el('yaw').parentElement!.hidden=sample?.yaw===undefined
