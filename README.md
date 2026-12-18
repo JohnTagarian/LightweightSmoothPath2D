@@ -33,7 +33,7 @@ board = teensy41
 framework = arduino
 monitor_speed = 115200
 lib_deps =
-  https://github.com/JohnTagarian/LightweightSmoothPath2D.git#main
+  https://github.com/iRAP-Foundation/LightweightSmoothPath2D.git#main
 ```
 
 On the first build, PlatformIO downloads the Teensy platform, the Teensy Arduino framework, the ARM compiler and
@@ -82,7 +82,8 @@ pio pkg update           # fetch a newer version of the library
 ```
 
 Every sketch in `examples/` runs without a robot. Each one has a demo robot that moves exactly as commanded, so
-the serial output shows the path. To run an example, copy its `.ino` file into `src/main.cpp`.
+the serial output shows the path. To run an example, copy its `.ino` file into `src/main.cpp`. The section
+"Files" lists what each example covers.
 
 ## Quick start
 
@@ -110,7 +111,8 @@ void loop() {
 
 `odomX`, `odomY` and `driveWorld()` belong to your robot code. The position and the waypoints use the same frame,
 in meters. `driveWorld()` takes a velocity in the world frame. If your drive takes a velocity in the robot frame,
-rotate the command by the robot yaw first. `examples/SimpleFollow` has a complete sketch.
+rotate the command first, as the section "Use on a real robot" shows. `examples/SimpleFollow` has a complete
+sketch.
 
 ## How SmoothPath works
 
@@ -236,6 +238,44 @@ A larger circle finishes earlier. Simulated 4 m moves at 2 m/s:
 default circle, the real final error in simulation was 2.2 cm. Keep the tolerance larger than the odometry noise.
 The minimum tolerance is 0.001 m. `examples/ToleranceDone` runs three targets with three tolerances.
 
+### Command control
+
+A running command can be replaced, stopped or timed out:
+
+```cpp
+if (path.progress() >= 0.5f) path.moveTo({2, 2});          // new target from the current position
+if (obstacleAhead) path.stop();                             // zero velocity, active() and done() false
+if (!c.done && millis() - commandStart > 8000) path.stop(); // timeout for a blocked robot
+```
+
+`path.pathLength()` is known after the first `update()` of a command, and `c.speed` is the profile speed at the
+current point. `setLateralGain()` sets how hard the robot is pulled back onto the path. `examples/CommandControl`
+runs all of these in order.
+
+## Use on a real robot
+
+`examples/RobotTemplate` is a starting point for a robot. Fill in three functions:
+
+| Function | What to put in |
+|---|---|
+| `readOdometry()` | The latest x and y in meters and the yaw in radians, in the world frame, with the arrival time. |
+| `driveRobot(vx, vy)` | Send a velocity in the robot frame, x forward and y left, to the holonomic drive. |
+| `stopMotors()` | Stop the motors. |
+
+`SmoothPath` works in the world frame. The template rotates the command by minus the yaw before it goes to the
+drive:
+
+```cpp
+const float cy = cosf(yaw), sy = sinf(yaw);
+driveRobot(cy * c.vx + sy * c.vy, -sy * c.vx + cy * c.vy);
+```
+
+The template also runs the loop at a fixed 100 Hz with `micros()`, stops the motors when the odometry is older
+than 200 ms and stops a command after 15 s. When the odometry comes back, the command continues from the robot
+position. In the demo, the robot turned from 0.5 rad to 2.15 rad on the way and still finished within 2 cm.
+
+`SmoothPath` does not control the yaw. Run your yaw controller next to it.
+
 ## Commands
 
 | Call | Effect |
@@ -257,7 +297,6 @@ A new `moveTo()` or `follow()` replaces the running command, and the new path st
 `follow()` returns false and stops the robot for an empty list or more than `SMOOTH_PATH_MAX_POINTS` waypoints. To
 raise the limit of 16, add `build_flags = -DSMOOTH_PATH_MAX_POINTS=32` to `platformio.ini`.
 
-`SmoothPath` does not control the heading. Run your yaw controller separately.
 
 ## Settings
 
@@ -408,12 +447,14 @@ for ex in examples/*/; do pio ci "$ex" --lib . --board teensy41; done
 |---|---|
 | `src/SmoothPath.h`, `src/SmoothPath.cpp` | `SmoothPath` follower |
 | `src/SmoothPathPlanning.h`, `src/SmoothPathPlanning.cpp` | Low-level functions |
-| `examples/SimpleFollow` | Quick start sketch |
-| `examples/StraightLine` | One straight move, then straight legs |
+| `examples/SimpleFollow` | Quick start: a path and back to the start, repeated |
+| `examples/StraightLine` | One straight move, then straight legs with one `moveTo()` each |
 | `examples/CurvedPath` | Rounded corners and a semicircle from waypoints |
 | `examples/RatioTuning` | Ratios, min velocity and max velocity for short moves |
 | `examples/ToleranceDone` | Three targets with three tolerances |
-| `examples/BasicUsage` | Low-level functions |
+| `examples/CommandControl` | Progress, a new command mid-run, `stop()`, a timeout and the lateral gain |
+| `examples/RobotTemplate` | Real robot template: odometry input, robot-frame drive, odometry and command timeouts |
+| `examples/BasicUsage` | Low-level functions: a corner arc, an invalid arc and one `trajectory()` value |
 | `extras/host_test` | Host simulation test |
 | `library.json` | PlatformIO library metadata |
 
