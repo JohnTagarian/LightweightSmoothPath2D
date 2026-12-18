@@ -3,14 +3,14 @@ const root = new URL(import.meta.env.BASE_URL + 'toolchain/', import.meta.url).h
 const revision = '648c4a89997a351eef75cdaec3ef5b89d4937dec'
 const asset = (name: string) => root + name + '?v=' + revision
 
-async function download(name: string) {
-  const response = await fetch(asset(name), { cache: name === 'library.json' ? 'no-cache' : 'force-cache' })
+async function download(name: string, signal: AbortSignal) {
+  const response = await fetch(asset(name), { signal, cache: name === 'library.json' ? 'no-cache' : 'force-cache' })
   if (!response.ok) throw Error(`Download failed for ${name} (HTTP ${response.status})`)
   return response
 }
 
 // HTTP caches may skip large responses. Cache validated assets separately when quota permits.
-async function cached<T>(name: string, decode: (response: Response) => Promise<T>) {
+async function cached<T>(name: string, signal: AbortSignal, decode: (response: Response) => Promise<T>) {
   const cache = await globalThis.caches?.open('smooth-path-compiler').catch(() => undefined)
   const url = asset(name)
   const stored = await cache?.match(url).catch(() => undefined)
@@ -18,34 +18,46 @@ async function cached<T>(name: string, decode: (response: Response) => Promise<T
     try { return await decode(stored) }
     catch { await cache?.delete(url).catch(() => false) }
   }
-  const response = await download(name)
+  const response = await download(name, signal)
   const copy = cache && response.clone()
   const value = await decode(response)
   if (copy) await cache.put(url, copy).catch(() => {})
   return value
 }
 
-async function load() {
+async function load(signal: AbortSignal, attempt: number) {
   const [driver, library, sysroot, modules] = await Promise.all([
-    import(/* @vite-ignore */ asset('driver.js')),
-    download('library.json').then(r => r.json() as Promise<Record<string, string>>),
-    cached('sysroot.tar', async r => {
+    import(/* @vite-ignore */ asset('driver.js') + '&attempt=' + attempt),
+    download('library.json', signal).then(r => r.json() as Promise<Record<string, string>>),
+    cached('sysroot.tar', signal, async r => {
       const bytes = await r.arrayBuffer()
       if (bytes.byteLength !== 9297920) throw Error('Incomplete sysroot download')
       return bytes
     }),
     Promise.all(['clang', 'lld', 'memfs'].map(async name =>
-      [name, await cached(name + '.wasm', r => WebAssembly.compileStreaming(r))] as const)),
+      [name, await cached(name + '.wasm', signal, r => WebAssembly.compileStreaming(r))] as const)),
   ])
   return { Driver: driver.default, library, sysroot, modules: Object.fromEntries(modules) }
 }
 
 let pending: ReturnType<typeof load> | undefined
-export async function preload() {
-  pending ??= load().catch(error => {
-    pending = undefined
-    throw error
+let attempt = 0
+export function preload() {
+  if (pending) return pending
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout>
+  // Dynamic imports and CacheStorage cannot be aborted. Race the entire load,
+  // then use a fresh module URL on retry to bypass a stalled or failed import.
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(Error('Compiler download timed out. Run to retry.')), 90_000)
   })
+  pending = Promise.race([load(controller.signal, ++attempt), deadline])
+    .catch(error => {
+      pending = undefined
+      controller.abort(error)
+      throw error
+    })
+    .finally(() => clearTimeout(timer))
   return pending
 }
 

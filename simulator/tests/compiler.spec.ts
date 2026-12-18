@@ -63,3 +63,38 @@ int main(){smooth_path::SmoothPath p(${speed});p.moveTo({8,0});p.update(0,0);pri
     await server.close()
   }
 })
+
+test('stalled preload releases queued callers and retries in the same page', async ({ page }) => {
+  const server = await createServer({server: {host: '127.0.0.1', port: 5176}})
+  try {
+    await server.listen()
+    const url = server.resolvedUrls!.local[0]
+    await page.route(url, route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }))
+    await page.clock.install()
+    await page.goto(url)
+    await page.evaluate(async () => {
+      const { preload } = await import('./' + 'compiler.ts') as typeof import('../compiler')
+      const fetchAsset = window.fetch
+      window.fetch = (input, options) => {
+        if (!String(input).includes('/library.json?')) return fetchAsset(input, options)
+        window.fetch = fetchAsset
+        return new Promise((_, reject) => options?.signal?.addEventListener('abort', () => {
+          document.body.dataset.aborted = 'yes'
+          reject(options.signal!.reason)
+        }))
+      }
+      void Promise.allSettled([preload(), preload()]).then(results => {
+        document.body.textContent = results.map(r => r.status === 'rejected' ? String(r.reason) : 'ok').join('\n')
+      })
+    })
+    await page.clock.fastForward(120_000)
+    await expect(page.locator('body')).toHaveAttribute('data-aborted', 'yes')
+    await expect(page.locator('body')).toHaveText(/timed out.*timed out/s)
+    await page.evaluate(async () => {
+      const { preload } = await import('./' + 'compiler.ts') as typeof import('../compiler')
+      await preload()
+    })
+  } finally {
+    await server.close()
+  }
+})
