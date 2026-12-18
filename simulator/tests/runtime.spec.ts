@@ -39,6 +39,7 @@ void loop(){
     return [end, redirected, stopped, after] as const
   }, curve)
   expect(end.done).toBe(true)
+  expect(end.ms).toBeLessThan(10000) // Default loop stops on arrival, before the 15 s horizon.
   expect(Math.hypot(end.x - 2, end.y - 5)).toBeLessThan(0.02)
   expect(Math.hypot(redirected.x + 1, redirected.y)).toBeLessThan(0.02)
   expect(stopped).toBe('AbortError')
@@ -92,4 +93,13 @@ test('all eight full sketches agree with g++', async ({page}, info) => {
     if (name === 'CurvedPath') expect(trace.console).toContain('semicircle done')
     if (name === 'RobotTemplate') expect(trace.samples.at(-1)!.yaw).toBeGreaterThan(0)
   }
+})
+
+test('simFinish in setup prevents a zero-time loop call', async ({page}) => {
+  const result = await page.evaluate(async () => {
+    const {run} = await import('./' + 'runtime.ts') as typeof import('../runtime')
+    return run('void setup(){simFinish();} void loop(){Serial.print("unexpected");}',
+      'full', 1, new AbortController().signal)
+  })
+  expect(result).toEqual({samples:[], console:''})
 })

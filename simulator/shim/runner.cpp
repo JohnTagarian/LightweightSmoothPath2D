@@ -3,6 +3,7 @@
 template<typename = void> void loop() {
   const auto cmd = path.update(odomX, odomY);
   driveWorld(cmd.vx, cmd.vy);
+  if (cmd.done) simFinish();
 }
 #endif
 
@@ -11,7 +12,7 @@ int main() {
 #ifdef SIM_SHORT
   simTrace(odomX, odomY, 0, 0, NAN, path.progress(), path.done());
 #else
-  loop(); // let sketches initialize static timers at t=0
+  if (!simFinished) loop(); // let sketches initialize static timers at t=0
 #endif
   for (simMs = 10; simMs <= SIM_DURATION && !simFinished; simMs += 10) {
 #ifdef SIM_SHORT
