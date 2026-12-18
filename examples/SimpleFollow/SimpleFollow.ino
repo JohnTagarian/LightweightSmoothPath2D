@@ -29,9 +29,18 @@ void loop() {
   driveWorld(c.vx, c.vy);
 
   static uint8_t n = 0;
-  if (++n % 10 == 0 || c.done) {
+  if (++n % 50 == 0 || c.done) {
     Serial.printf("x=%.2f y=%.2f vx=%.2f vy=%.2f progress=%.0f%% %s\n", odomX, odomY, c.vx, c.vy,
                   path.progress() * 100.0f, c.done ? "DONE" : "");
   }
-  if (c.done) path.moveTo({0.0f, 0.0f});  // next command: back to the start
+  if (c.done) {
+    // Alternate between the path and the start, one new command per arrival.
+    static bool atStart = false;
+    if (atStart) {
+      path.follow({{3.0f, 0.0f}, {3.0f, 3.0f}, {0.0f, 3.0f}});
+    } else {
+      path.moveTo({0.0f, 0.0f});
+    }
+    atStart = !atStart;
+  }
 }

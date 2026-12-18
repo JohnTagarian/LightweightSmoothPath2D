@@ -5,33 +5,84 @@ Teensy 4.1 and does not allocate memory.
 
 The library has two layers:
 
-- `SmoothPath` drives a holonomic robot through a list of waypoints. You pass the robot position every control
+- `SmoothPath` drives a holonomic robot along straight lines and curves. You pass the robot position every control
   cycle, and it returns a velocity in the world frame.
 - The low-level functions in `SmoothPathPlanning.h` compute one corner arc or one speed value. `SmoothPath` uses
   them internally.
 
-## Installation
+## Setup in PlatformIO
 
-### Copy into a PlatformIO project
+### 1. Create a project
 
-Copy this repository into the `lib` directory of your project:
+In VS Code, open PlatformIO Home, click New Project, and choose the board Teensy 4.1 and the framework Arduino.
+From a terminal, the same project is:
+
+```bash
+mkdir my_robot && cd my_robot
+pio project init --board teensy41
+```
+
+### 2. Add the library
+
+Put this `platformio.ini` in the project root:
+
+```ini
+[env:teensy41]
+platform = teensy
+board = teensy41
+framework = arduino
+monitor_speed = 115200
+lib_deps =
+  https://github.com/JohnTagarian/LightweightSmoothPath2D.git#main
+```
+
+On the first build, PlatformIO downloads the Teensy platform, the Teensy Arduino framework, the ARM compiler and
+this library. The library needs no other libraries. To fix the library at one version, replace `#main` with a
+commit hash or a tag.
+
+To use a local copy instead, copy this repository into the `lib` directory of the project and leave `lib_deps`
+out:
 
 ```text
-your-project/
+my_robot/
+  platformio.ini
   lib/
     SmoothPathPlanning/
       src/
       library.json
+  src/
+    main.cpp
 ```
 
-### Add as a Git dependency
+### 3. Allow USB upload on Linux
 
-Add the repository to `platformio.ini`:
+Linux needs the Teensy udev rules once per computer:
 
-```ini
-lib_deps =
-  https://github.com/JohnTagarian/LightweightSmoothPath2D.git
+```bash
+curl -fsSL https://www.pjrc.com/teensy/00-teensy.rules | sudo tee /etc/udev/rules.d/00-teensy.rules
+sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
+
+### 4. Build, upload and watch the output
+
+Include the library in `src/main.cpp`:
+
+```cpp
+#include <Arduino.h>
+#include <SmoothPath.h>
+```
+
+Then build and upload from the project root:
+
+```bash
+pio run                  # build
+pio run -t upload        # build and upload to the Teensy
+pio device monitor       # serial output
+pio pkg update           # fetch a newer version of the library
+```
+
+Every sketch in `examples/` runs without a robot. Each one has a demo robot that moves exactly as commanded, so
+the serial output shows the path. To run an example, copy its `.ino` file into `src/main.cpp`.
 
 ## Quick start
 
@@ -58,7 +109,8 @@ void loop() {
 ```
 
 `odomX`, `odomY` and `driveWorld()` belong to your robot code. The position and the waypoints use the same frame,
-in meters. `examples/SimpleFollow` has a complete sketch.
+in meters. `driveWorld()` takes a velocity in the world frame. If your drive takes a velocity in the robot frame,
+rotate the command by the robot yaw first. `examples/SimpleFollow` has a complete sketch.
 
 ## How SmoothPath works
 
@@ -70,19 +122,127 @@ in meters. `examples/SimpleFollow` has a complete sketch.
 3. Each `update()` finds the closest point on the path and the distance travelled along the path.
 4. The command is the profile speed in the path direction plus a correction toward the closest point. The
    correction is the lateral error times the lateral gain. The total is limited to the max velocity.
-5. The command finishes when the robot is within the tolerance of the last waypoint or has passed the end of the
-   path. After that, `update()` returns zero velocity and `done` is true.
+5. The command is done when the robot is inside the tolerance circle of the last waypoint. The section
+   "Tolerance circle and done" has the details.
 
 `update()` uses the position only, not time. The speed depends on the distance travelled along the path. If the
 robot stops on the way, for example because the motors are disabled, it continues from the same point on the path
 when it moves again.
 
+## Examples
+
+### Straight path
+
+A straight path is one `moveTo()`. It runs one trajectory from the robot position to the target, with no arc.
+
+```cpp
+path.moveTo({2.0f, 1.0f});
+```
+
+For several straight legs, call `moveTo()` once per leg. Start the next leg after the previous one is done. Each
+leg has its own speed profile, so the robot slows to the min velocity at every waypoint before it turns:
+
+```cpp
+const Vec2 legs[] = {{2, 0}, {2, 2}, {0, 2}};
+int leg = 0;
+
+void setup() {
+  path.moveTo(legs[0]);
+}
+
+void loop() {
+  Command c = path.update(odomX, odomY);
+  driveWorld(c.vx, c.vy);
+  if (c.done && ++leg < 3) path.moveTo(legs[leg]);
+}
+```
+
+In simulation at a max velocity of 1.5 m/s, these three legs took 7.0 s. Every leg ended within 1.8 cm of its
+waypoint, and the robot stayed within 1.8 cm of the straight lines. `examples/StraightLine` has the full sketch.
+
+Do not use `follow()` with `setCornerRadius(0)` for straight legs. That path keeps the profile speed through the
+corner and turns instantly. In simulation the turn needed 214 m/s².
+
+### Curved path
+
+`follow()` rounds every corner with an arc. Set the radius before the command:
+
+```cpp
+path.setCornerRadius(0.5f);
+path.follow({{3, 0}, {3, 2}});  // an L turn with a 0.5 m arc
+```
+
+For a curve with no corners, place waypoints along the curve. This semicircle has a radius of 1 m around
+(0, 1) and starts at (0, 0):
+
+```cpp
+Vec2 semicircle[9];
+for (int k = 0; k < 9; ++k) {
+  const float a = -PI / 2.0f + PI * (k + 1) / 9.0f;
+  semicircle[k] = makeVec(cosf(a), 1.0f + sinf(a));
+}
+path.follow(semicircle, 9);
+```
+
+In simulation at 1 m/s, the robot stayed within 1.5 cm of the true circle. More waypoints follow the curve more
+closely, up to the limit of 16 waypoints per command. `examples/CurvedPath` has both paths.
+
+### Speed ratios
+
+```cpp
+SmoothPath path(2.0f);
+path.setRatios(0.3f, 0.4f, 0.3f);  // accelerate over 30 %, cruise over 40 %, decelerate over 30 %
+path.setMinVelocity(0.15f);        // start speed and arrival speed
+path.moveTo({4, 0});
+```
+
+The section "Mode A: ratio" explains the profile and has simulated times for several ratios.
+`examples/RatioTuning` also lowers the max velocity for short moves.
+
+### Tolerance circle and done
+
+The tolerance is the radius of a circle around the last waypoint. The default is 0.02 m.
+
+```cpp
+path.setTolerance(0.05f);  // done within 5 cm
+path.moveTo({2, 0});
+```
+
+These rules decide `done`:
+
+- `done` becomes true only when the measured position is inside the tolerance circle of the last waypoint.
+- If the robot passes the end of the path outside the circle, `update()` returns a velocity straight back to the
+  last waypoint until the robot is inside the circle. The speed is the lateral gain times the distance. In
+  simulation, a robot pushed 0.3 m forward and 0.15 m sideways near the end came back and was done inside 2 cm.
+- If the target is already inside the circle at the first `update()`, the command is done at once.
+- After `done`, `update()` returns zero velocity with `done` true until the next `moveTo()`, `follow()` or
+  `stop()`.
+- The intermediate waypoints of `follow()` have no circle. The robot passes them on the arcs.
+- A robot that cannot move never becomes done. Add a timeout in your code if the robot can get blocked:
+
+```cpp
+if (!c.done && millis() - commandStart > 8000) path.stop();
+```
+
+A larger circle finishes earlier. Simulated 4 m moves at 2 m/s:
+
+| Tolerance | Time | Final error |
+|---|---|---|
+| 0.005 m | 3.98 s | 0.005 m |
+| 0.02 m | 3.91 s | 0.019 m |
+| 0.10 m | 3.51 s | 0.099 m |
+
+`done` uses the measured position, so odometry noise shifts the real final error. With ±1 cm of noise and the
+default circle, the real final error in simulation was 2.2 cm. Keep the tolerance larger than the odometry noise.
+The minimum tolerance is 0.001 m. `examples/ToleranceDone` runs three targets with three tolerances.
+
 ## Commands
 
 | Call | Effect |
 |---|---|
-| `moveTo(target)` | Drive to one point. |
-| `follow(waypoints)` | Drive through up to 16 waypoints. Accepts an array or a braced list. |
+| `moveTo(target)` | Drive to one point on a straight line. |
+| `follow(waypoints)` | Drive through up to 16 waypoints with arcs at the corners. Accepts an array or a braced list. |
+| `follow(array, count)` | The same, with a pointer and a count. |
 | `update(x, y)` | Return the velocity command for the current position. `update(Vec2)` also works. |
 | `stop()` | Drop the command. `update()` then returns zero velocity with `done` false. |
 | `active()` | True while a command runs. |
@@ -90,9 +250,12 @@ when it moves again.
 | `progress()` | Distance travelled divided by the path length, 0 to 1. |
 | `pathLength()` | Path length in meters. It is 0 until the first `update()` of a command. |
 
+`Command` has four fields. `vx` and `vy` are the world-frame velocity in m/s. `speed` is the profile speed along
+the path. `done` is the arrival flag.
+
 A new `moveTo()` or `follow()` replaces the running command, and the new path starts at the robot position.
 `follow()` returns false and stops the robot for an empty list or more than `SMOOTH_PATH_MAX_POINTS` waypoints. To
-raise the limit of 16, build with `-DSMOOTH_PATH_MAX_POINTS=32`.
+raise the limit of 16, add `build_flags = -DSMOOTH_PATH_MAX_POINTS=32` to `platformio.ini`.
 
 `SmoothPath` does not control the heading. Run your yaw controller separately.
 
@@ -104,10 +267,10 @@ next `update()`.
 | Setting | Default | Effect |
 |---|---|---|
 | `setMaxVelocity(v)` | constructor value | Max speed in m/s. |
-| `setRatios(accel, cruise, decel)` | 0.2, 0.6, 0.2 | Fractions of the path length for each speed phase. See Mode A. |
+| `setRatios(accel, cruise, decel)` | 0.2, 0.6, 0.2 | Fractions of the path length for each speed phase. |
 | `setMinVelocity(v)` | 0.2 m/s | Speed at the start and at the end of the path. |
 | `setCornerRadius(r)` | 0.3 m | Arc radius at corners. 0 gives sharp corners. |
-| `setTolerance(d)` | 0.02 m | Arrival distance. |
+| `setTolerance(d)` | 0.02 m | Radius of the arrival circle, at least 0.001 m. |
 | `setLateralGain(k)` | 2.0 per second | Correction speed in m/s per meter of lateral error. |
 
 ## Speed modes
@@ -118,8 +281,8 @@ The constructor takes the mode as its second argument:
 SmoothPath path(1.5f, SpeedMode::Ratio);
 ```
 
-Only the speed along the path depends on the mode. The path geometry and the lateral correction are the same in
-every mode.
+Only the speed along the path depends on the mode. The path geometry, the lateral correction and the tolerance
+circle are the same in every mode.
 
 ### Mode A: ratio
 
@@ -128,7 +291,7 @@ every mode.
 1. Accelerate from the min velocity to the max velocity on a smoothstep curve.
 2. Cruise at the max velocity.
 3. Decelerate on a smoothstep curve. The speed stays at or above the min velocity, so the robot reaches the
-   tolerance at the min velocity.
+   tolerance circle at the min velocity.
 
 `setRatios()` sets the fraction of the path length for each phase. The values do not need to sum to 1, because
 `setRatios()` divides each one by their sum. `setRatios(1, 3, 1)` gives the same profile as
@@ -154,8 +317,7 @@ path.setMaxVelocity(distance < 1.5f ? 1.0f : 2.0f);
 path.moveTo(target);
 ```
 
-Mode A does not slow down at corners. At 1.5 m/s on a 0.3 m arc, the lateral acceleration is 7.5 m/s². A corner
-without an arc, for example a full reversal, changes direction at the profile speed.
+Mode A does not slow down at corners. At 1.5 m/s on a 0.3 m arc, the lateral acceleration is 7.5 m/s².
 
 ### Mode B: physical
 
@@ -216,12 +378,28 @@ overload takes plain `float` arrays and always uses a min velocity of 0.2 m/s.
 - If the ratios sum to less than 1, the speed reaches 0 before the target. With 0.2, 0.6, 0.1 the robot stopped
   0.40 m short.
 
-Use `SmoothPath` to drive a robot.
+`SmoothPath::moveTo()` runs the same profile without these two problems. Use `SmoothPath` to drive a robot.
 
 To convert the heading to degrees:
 
 ```cpp
 float headingDeg = profile.headingRad * 180.0f / PI;
+```
+
+## Development
+
+The host test simulates a holonomic robot that follows every command exactly, at 10 ms steps. It covers straight
+moves, legs, arcs, the semicircle, ratios, tolerances, pushes, odometry noise and new commands. It needs only g++:
+
+```bash
+g++ -std=gnu++11 -O2 -Wall -Wextra -Isrc extras/host_test/test_smoothpath.cpp src/*.cpp -o /tmp/sp_test
+/tmp/sp_test
+```
+
+To build every example for the Teensy 4.1:
+
+```bash
+for ex in examples/*/; do pio ci "$ex" --lib . --board teensy41; done
 ```
 
 ## Files
@@ -230,8 +408,13 @@ float headingDeg = profile.headingRad * 180.0f / PI;
 |---|---|
 | `src/SmoothPath.h`, `src/SmoothPath.cpp` | `SmoothPath` follower |
 | `src/SmoothPathPlanning.h`, `src/SmoothPathPlanning.cpp` | Low-level functions |
-| `examples/SimpleFollow/SimpleFollow.ino` | `SmoothPath` example |
-| `examples/BasicUsage/BasicUsage.ino` | Low-level example |
+| `examples/SimpleFollow` | Quick start sketch |
+| `examples/StraightLine` | One straight move, then straight legs |
+| `examples/CurvedPath` | Rounded corners and a semicircle from waypoints |
+| `examples/RatioTuning` | Ratios, min velocity and max velocity for short moves |
+| `examples/ToleranceDone` | Three targets with three tolerances |
+| `examples/BasicUsage` | Low-level functions |
+| `extras/host_test` | Host simulation test |
 | `library.json` | PlatformIO library metadata |
 
 ## License

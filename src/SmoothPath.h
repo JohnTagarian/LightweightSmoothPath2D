@@ -11,6 +11,7 @@
 //
 // The path starts at the position given to the first update() after moveTo() / follow(), runs straight between
 // waypoints and turns on a circular arc at every corner (radius shrunk automatically when the segments are short).
+// A command is done only inside the tolerance circle of the last waypoint. A robot that overshoots is pulled back.
 // Only the speed along the path depends on the mode:
 //   SpeedMode::Ratio (Mode A): accelerate / cruise / decelerate over fixed fractions of the path length
 //                              (the original trajectory() profile, applied to the whole path).
@@ -67,7 +68,7 @@ class SmoothPath {
   bool setRatios(float accel, float cruise, float decel);  // normalised to sum 1; false if invalid
   void setMinVelocity(float v);                            // start and end speed of the Ratio profile
   void setCornerRadius(float r);                           // 0 = sharp corners
-  void setTolerance(float meters);                         // arrival distance
+  void setTolerance(float meters);                         // radius of the arrival circle, min 0.001 m
   void setLateralGain(float k);                            // pull back onto the path [1/s]
 
  private:

@@ -77,7 +77,7 @@ float SmoothPath::progress() const {
 void SmoothPath::setMaxVelocity(float v) { maxVelocity_ = v > 0.0f ? v : 0.0f; }
 void SmoothPath::setMinVelocity(float v) { minVelocity_ = v > 0.0f ? v : 0.0f; }
 void SmoothPath::setCornerRadius(float r) { cornerRadius_ = r > 0.0f ? r : 0.0f; }
-void SmoothPath::setTolerance(float m) { tolerance_ = m > 0.0f ? m : 0.0f; }
+void SmoothPath::setTolerance(float m) { tolerance_ = m > 0.001f ? m : 0.001f; }
 void SmoothPath::setLateralGain(float k) { lateralGain_ = k > 0.0f ? k : 0.0f; }
 
 bool SmoothPath::setRatios(float accel, float cruise, float decel) {
@@ -196,6 +196,7 @@ SmoothPath::Projection SmoothPath::project(const Segment& seg, Vec2 p) const {
 // ---- speed along the path (the only part that depends on the mode) ----
 
 float SmoothPath::profileSpeed(float s) const {
+  const float L = length_;
   const float vMax = maxVelocity_;
   const float vMin = minf(minVelocity_, vMax);
   switch (mode_) {
@@ -203,13 +204,13 @@ float SmoothPath::profileSpeed(float s) const {
     default: {
       // Original trajectory() shape over the whole path, by distance travelled. The end of the deceleration
       // is held at vMin so the robot reaches the tolerance instead of creeping towards it.
-      const float accelEnd = ratios_[0] * length_;
-      const float cruiseEnd = (ratios_[0] + ratios_[1]) * length_;
+      const float accelEnd = ratios_[0] * L;
+      const float cruiseEnd = (ratios_[0] + ratios_[1]) * L;
       if (s <= accelEnd && accelEnd > kTiny) {
         return vMin + (vMax - vMin) * smoothStep(clampf(s / accelEnd, 0.0f, 1.0f));
       }
       if (s <= cruiseEnd) return vMax;
-      const float decelLength = ratios_[2] * length_;
+      const float decelLength = ratios_[2] * L;
       if (decelLength <= kTiny) return vMax;
       const float t = clampf((s - cruiseEnd) / decelLength, 0.0f, 1.0f);
       const float v = vMax * (1.0f - smoothStep(t));
@@ -252,17 +253,23 @@ Command SmoothPath::update(Vec2 position) {
   s_ = seg.startS + proj.along;
 
   const bool last = current_ + 1 == segmentCount_;
-  const Vec2 toGoal = sub(position, end_);
-  const bool passedEnd = last && proj.along >= seg.length - kTiny && dot(toGoal, proj.tangent) >= 0.0f;
-  if ((last && norm(toGoal) <= tolerance_) || passedEnd) {
+  if (last && norm(sub(position, end_)) <= tolerance_) {
     state_ = State::Done;
     s_ = length_;
     cmd.done = true;
     return cmd;
   }
 
-  const float speed = profileSpeed(s_);
-  Vec2 v = add(mul(proj.tangent, speed), mul(sub(proj.point, position), lateralGain_));
+  Vec2 v;
+  float speed = 0.0f;
+  if (last && proj.along >= seg.length - kTiny && dot(sub(position, end_), proj.tangent) > 0.0f) {
+    // Past the end but outside the tolerance circle: pull straight back to the last waypoint.
+    const float gain = lateralGain_ > kTiny ? lateralGain_ : 2.0f;
+    v = mul(sub(end_, position), gain);
+  } else {
+    speed = profileSpeed(s_);
+    v = add(mul(proj.tangent, speed), mul(sub(proj.point, position), lateralGain_));
+  }
   const float vNorm = norm(v);
   if (vNorm > maxVelocity_ && vNorm > kTiny) v = mul(v, maxVelocity_ / vNorm);
 
