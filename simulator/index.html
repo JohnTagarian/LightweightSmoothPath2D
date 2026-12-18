@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SmoothPath2D · Motion simulator</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header>
+  <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+    <rect width="34" height="34" rx="9" fill="#087969"/>
+    <path d="M7 24C19 24 12 10 27 10" fill="none" stroke="white" stroke-width="2.5"/>
+    <circle cx="7" cy="24" r="3" fill="#aff4bf"/><circle cx="26" cy="10" r="3" fill="#aff4bf"/>
+  </svg>
+  <h1>SmoothPath<span>2D</span></h1>
+  <span class="subtitle">Motion simulator</span>
+  <span id="status" role="status">Loading compiler…</span>
+</header>
+<nav aria-label="Simulation">
+  <label>Example <select id="example"><option value="">First curve</option></select></label>
+  <label>Horizon <input id="duration" type="number" min="0.01" step="0.01" max="60" value="30"> s</label>
+  <button id="run" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter">▶ &nbsp;Run <kbd>Ctrl ↵</kbd></button>
+  <button id="stop" disabled>■ &nbsp;Stop</button>
+  <button id="reset" title="Rewind playback and clear output">↺ &nbsp;Reset</button>
+  <button id="compare" disabled aria-pressed="false" title="Pin this run and run another sketch">Compare</button>
+</nav>
+<main>
+  <section class="code">
+    <div class="bar">
+      <h2>Sketch</h2>
+      <select id="mode" aria-label="Sketch mode"><option value="short">Short C++</option><option value="full">Full sketch</option></select>
+      <button id="undo">Undo</button><button id="copy">Copy</button>
+    </div>
+    <div id="editor"></div>
+    <div id="hint"></div>
+    <div class="bar"><h2>Console</h2><small>Serial &amp; diagnostics</small></div>
+    <pre id="console">Press Run to simulate your sketch.</pre>
+  </section>
+  <section class="plot">
+    <div class="bar">
+      <h2>Trajectory</h2>
+      <span class="guide key">Guide</span><span class="key">Trace</span>
+      <span class="key pin" hidden>Pinned</span>
+    </div>
+    <div class="field">
+      <canvas id="xy" aria-label="XY trajectory in metres"></canvas>
+      <aside id="preview" hidden><span></span><button id="apply" class="primary">Apply &amp; run</button><button id="cancel">Cancel</button></aside>
+    </div>
+    <div class="metrics">
+      <div>X · m<b id="x">—</b></div><div>Y · m<b id="y">—</b></div>
+      <div>To goal · m<b id="distance">—</b></div><div>Progress<b id="progress">—</b></div>
+      <div>Done<b id="done">—</b></div><div hidden>Yaw · rad<b id="yaw">—</b></div>
+    </div>
+    <div class="chart"><strong>Speed</strong> <span id="velocity">—</span> m/s
+      <canvas id="speed" aria-label="Speed over time"></canvas>
+    </div>
+    <div class="bar playback">
+      <button id="play" disabled>Play</button><button id="step" disabled>Step</button>
+      <input id="seek" aria-label="Playback time" type="range" min="0" max="0" value="0" step="1" disabled>
+      <output id="time">0.00 / 0.00 s</output>
+      <select id="rate" aria-label="Playback speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+    </div>
+  </section>
+</main>
+<script type="module" src="./main.ts"></script>
+</body>
+</html>
