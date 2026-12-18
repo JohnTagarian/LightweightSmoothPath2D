@@ -1,0 +1,56 @@
+name: SmoothPath simulator
+on:
+  pull_request:
+    paths: ['src/**', 'examples/**', 'simulator/**', '.github/workflows/simulator.yml']
+  push:
+    branches: [main, 'feat/smoothpath-mode-a']
+    paths: ['src/**', 'examples/**', 'simulator/**', '.github/workflows/simulator.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: simulator
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: simulator/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox
+      - run: npm run prepare:compiler
+      - run: npx tsc
+      - run: npm run build
+      - run: npm test
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: simulator/dist
+
+  publish:
+    needs: verify
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/smoothpath-mode-a')
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Deploy verified simulator
+        id: deployment
+        uses: actions/deploy-pages@v4

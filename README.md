@@ -10,6 +10,10 @@ The library has two layers:
 - The low-level functions in `SmoothPathPlanning.h` compute one corner arc or one speed value. `SmoothPath` uses
   them internally.
 
+## Browser simulator
+
+[Open SmoothPath2D](https://irap-foundation.github.io/LightweightSmoothPath2D/) and press **Run** to simulate the first curve. Edit C++, drag literal waypoints or select one of the eight examples. The first visit downloads about 60 MB of compiler assets. See the [playground guide](simulator/README.md) for custom loops, simulation limits and local builds.
+
 ## Setup in PlatformIO
 
 ### 1. Create a project
