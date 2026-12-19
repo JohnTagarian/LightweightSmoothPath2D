@@ -1,0 +1,35 @@
+#designer { grid-template-rows:auto minmax(0,1fr) auto; font-size:13px }
+#designer .bar { flex-wrap:wrap }
+#designer .bar:last-child { border-top:1px solid var(--rule); border-bottom:0 }
+#designer button { height:30px; padding:0 9px }
+#design-error { flex:1; color:#ad381e; overflow-wrap:anywhere }
+#designer #generate { margin-left:auto; height:34px; padding-inline:20px }
+.design-scroll { overflow:auto; scrollbar-width:thin }
+.design-group { padding:12px 16px; border-bottom:1px solid var(--rule) }
+.design-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:9px }
+#designer details { margin:8px 0 12px }
+#designer summary { cursor:pointer; color:var(--accent); font-weight:600 }
+#points > div { display:flex; align-items:center; gap:12px; margin-top:6px }
+#points b { width:24px }
+#points label { min-width:0; flex:1 }
+#designer input { width:100%; min-width:0; height:31px; padding:0 8px; font-variant-numeric:tabular-nums }
+#designer #design-name { width:9em }
+#segments { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr)); gap:6px }
+#segments label { cursor:pointer; border-radius:7px; padding:7px 9px; background:#f8fafb; border:1px solid var(--rule) }
+#segments label:has(:checked) { color:#075f52; border-color:#91c9be; background:#eaf8f4 }
+#segments span { margin-left:auto; font:12px monospace }
+#segments input[type=checkbox] { width:15px; height:15px; margin:0; cursor:pointer }
+.design-grid { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(112px,1fr)) }
+.design-grid label { display:grid; gap:3px; font-size:12px; min-width:0 }
+.design-grid.ratios { grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:9px }
+#generated .design-row { margin:12px 16px 8px }
+#generated pre { user-select:all }
+@media(max-width:960px) {
+  #designer { height:540px }
+}
+@media(max-width:600px) {
+  .design-group { padding:10px }
+  #designer button { padding-inline:6px }
+}
+
+#generated > small { display:block; margin:12px 16px }

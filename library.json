@@ -1,6 +1,6 @@
 {
   "name": "SmoothPathPlanning",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Lightweight 2D smooth path planning and velocity profiling helpers for Arduino and PlatformIO projects.",
   "keywords": [
     "path-planning",
@@ -17,5 +17,5 @@
   "license": "MIT",
   "frameworks": "arduino",
   "platforms": "*",
-  "headers": "SmoothPathPlanning.h"
+  "headers": ["SmoothPath.h", "SmoothPathPlanning.h"]
 }
