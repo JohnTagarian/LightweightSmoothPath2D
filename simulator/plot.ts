@@ -182,7 +182,7 @@ export function render(trace:Trace, ms:number, pinned?:Trace) {
   if (plan) {
     points.slice(1).forEach((p,i)=>{
       const segment = [project(points[i]),project(p)]
-      if (plan.selected[i]) line(segment,green,2)
+      if (plan.selected[i]) line(segment,'#3972ad',2,[6,4])
       else line(segment,'#91a4ae',2,[6,6])
     })
   } else if (target) line([origin,...points].map(project),'#8297a5',2,[6,6])

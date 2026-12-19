@@ -12,6 +12,8 @@ The library has two layers:
 
 ## Browser simulator
 
+[Design a path for PlatformIO](https://irap-foundation.github.io/LightweightSmoothPath2D/#designer). Click the plot to add points, select consecutive segments and set one velocity profile. **Run** previews the motion. **Generate** gives you a declaration and a command to copy separately. Your firmware controls when each path runs.
+
 [Open SmoothPath2D](https://irap-foundation.github.io/LightweightSmoothPath2D/) and press **Run** to simulate the first curve. Edit C++, drag literal waypoints or select one of the eight examples. The first visit downloads about 60 MB of compiler assets. See the [playground guide](simulator/README.md) for custom loops, simulation limits and local builds.
 
 ## Setup in PlatformIO

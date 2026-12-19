@@ -43,6 +43,7 @@ export function createDesigner(container: HTMLElement, changed: () => void) {
         </div>
       </div>
       <div id="generated" hidden>
+        <small>Include &lt;SmoothPath.h&gt;. Declare the object globally and issue the command once when the sequence enters this path.</small>
         ${['declaration','command'].map(id => `
           <div class="design-row"><h2>${id === 'command' ? 'Command' : 'Declaration'}</h2>
             <button id="copy-${id}" aria-label="Copy ${id}">Copy</button></div>
@@ -106,11 +107,13 @@ export function createDesigner(container: HTMLElement, changed: () => void) {
   undo.onclick = () => {
     const previous = history.pop()
     if (!previous) return
-    ;({points, selected} = previous)
+    // Undo coordinates without changing checks made after the point edit.
+    selected = previous.selected.map((checked,i) => selected[i] ?? checked)
+    points = previous.points
     render()
     invalidate()
   }
-  get('clear-points').onclick = () => onEdit([])
+  get('clear-points').onclick = () => { onEdit([]); finishEdit() }
   function showDrawMode() {
     drawButton.setAttribute('aria-pressed', String(draw))
     help.textContent = draw ? 'Click the plot to add a point. Drag a point to move it.' : 'Drag points to move them. Turn on Draw to add points.'

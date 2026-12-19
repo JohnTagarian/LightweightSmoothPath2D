@@ -94,3 +94,15 @@ output { font:12px monospace }
   .playback { justify-content:space-between }
   .cm-editor { font-size:12px }
 }
+
+.workspace { display:flex; gap:3px; margin-left:12px; padding:3px; border:1px solid #c6d3d9; border-radius:10px; background:#e4ecef }
+.workspace button { height:30px; padding:0 16px; border:0; background:transparent; color:var(--muted) }
+.workspace button[aria-pressed=true] { background:white; color:var(--accent); box-shadow:0 1px 4px #183a4920 }
+#run-error { margin-bottom:12px; max-height:130px; border-radius:8px; color:#ffb2a5 }
+@media(max-width:600px) {
+  header { flex-wrap:wrap; gap:6px; padding:12px 0 }
+  .workspace { order:3; flex:0 0 100%; margin:4px 0 0 }
+  .workspace button { flex:1 }
+  #designer:not([hidden]) ~ .plot { height:540px }
+}
+.guide.selection:before { border-color:#3972ad }

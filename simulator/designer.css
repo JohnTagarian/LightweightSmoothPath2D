@@ -31,3 +31,5 @@
   .design-group { padding:10px }
   #designer button { padding-inline:6px }
 }
+
+#generated > small { display:block; margin:12px 16px }

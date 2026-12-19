@@ -2,6 +2,18 @@
 
 [Open the simulator](https://irap-foundation.github.io/LightweightSmoothPath2D/). Press **Run** or **Ctrl+Enter**. The compiler and the sketch run locally in the browser. Allow about 60 MB for the first toolchain download. Cache availability depends on the browser.
 
+## Generate a path for PlatformIO
+
+[Open Designer](https://irap-foundation.github.io/LightweightSmoothPath2D/#designer). Switching between **Designer** and **Code** preserves both drafts until reload. The modes share the graph and playback controls. Editing a design invalidates its previous output.
+
+1. Click **Clear** to draw your own points or use the six demo points. Click the field to append, drag to move, or open **Coordinates** for exact values in metres. **Undo** reverses a point edit.
+2. Check one continuous group of 1–16 segments. A single segment uses `moveTo()`. Longer selections use one `follow()` with a shared profile. The radius rounds eligible corners and may shrink on short legs. Intermediate points are guides, so the robot can cut inside a corner.
+3. Name the object, set speed limits, radius, tolerance and distance ratios adding up to 100%. With a positive acceleration fraction, set a positive minimum speed so the robot can start.
+4. Press **Run** to simulate from the first selected point. For example, select only paths 4 and 5. The default D → E → F route starts at (4, 4) and finishes near (0, 5). A real robot starts at its first measured odometry position. Check that it matches the planned start.
+5. Press **Generate**. Include `<SmoothPath.h>` in your firmware. Paste **Declaration** at file scope, then paste **Command** where the robot starts that path, just once. Call the object's `update(x, y)` every control cycle and consume the world-frame velocity and done flag in your own controller. Choose a unique name for each additional object.
+
+Generated snippets do not include a simulation loop, actuator commands or robot sequencing. Blending applies inside a single selection. The firmware decides when to start a separately generated path.
+
 ## Try the first curve
 
 Run the initial sketch, pause near the first waypoint and press **Compare**. Change the corner radius from 1 to 0.1 m and run again. The orange trace is the previous run. Scrub the timeline to compare both robots at the same time. A rounded path cuts inside the waypoint.

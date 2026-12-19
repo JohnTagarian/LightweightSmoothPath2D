@@ -2,7 +2,8 @@ import { undo, isolateHistory } from '@codemirror/commands'
 import { preload } from './compiler'
 import { run, examples, type Trace } from './runtime'
 import { createEditor, diagnostics, guides, previewMove } from './editor'
-import { dragging, end, render, setGuides } from './plot'
+import { createDesigner } from './designer'
+import { setDesign, dragging, end, render, setGuides } from './plot'
 
 const initial = `// World coordinates in metres
 SmoothPath path(1.0f);  // max speed in m/s
@@ -32,6 +33,25 @@ let active: AbortController | undefined
 let pendingEdit: string | null = null
 const editor = createEditor(initial, () => reset('Edited'))
 const source = () => editor.state.doc.toString()
+const designerPanel = byId('designer')
+const runError = byId('run-error')
+const designer = createDesigner(designerPanel, () => {
+  if (!designerPanel.hidden) reset('Edited')
+})
+function switchWorkspace(designing:boolean) {
+  designerPanel.hidden = !designing
+  byId('code-panel').hidden = byId('examples-label').hidden = designing
+  const key = byId('guide-key')
+  key.textContent = designing ? 'Selected' : 'Guide'
+  key.classList.toggle('selection', designing)
+  button('designer-tab').setAttribute('aria-pressed', String(designing))
+  button('code-tab').setAttribute('aria-pressed', String(!designing))
+  reset('Ready')
+  if (!designing) editor.requestMeasure()
+}
+button('designer-tab').onclick = () => { if (designerPanel.hidden) switchWorkspace(true) }
+button('code-tab').onclick = () => { if (!designerPanel.hidden) switchWorkspace(false) }
+if (location.hash === '#designer') switchWorkspace(true)
 
 function draw() {
   const limit = Math.max(end(trace),end(pinned))
@@ -77,7 +97,11 @@ function reset(label:string) {
   preview.hidden = true
   log.textContent='Press Run to simulate your sketch.'
   log.classList.remove('error')
-  const guide = guides(source())
+  runError.hidden = true
+  const designing = !designerPanel.hidden
+  button('run').disabled = designing && !designer.sketch()
+  setDesign(designing ? designer.design() : undefined)
+  const guide = designing ? undefined : guides(source())
   setGuides(guide)
   byId('hint').textContent = guide
     ? 'Drag a waypoint to edit its coordinates.'
@@ -85,9 +109,13 @@ function reset(label:string) {
   pause(label)
 }
 async function start() {
-  if (!duration.reportValidity()) return
+  if (button('run').disabled || !duration.reportValidity()) return
+  const designing = !designerPanel.hidden
+  const code = designing ? designer.sketch() : source()
+  if (code === undefined) return
+  const sketchMode = designing ? 'short' : mode.value as 'short'|'full'
   reset('Loading compiler…')
-  diagnostics(editor,'')
+  if (!designing) diagnostics(editor,'')
   const controller = active = new AbortController()
   const signal = controller.signal
   log.textContent = 'Preparing simulation…'
@@ -95,7 +123,7 @@ async function start() {
   try {
     await preload()
     if (signal.aborted) return
-    const result = await run(source(),mode.value as 'short'|'full',+duration.value,signal,
+    const result = await run(code,sketchMode,+duration.value,signal,
       stage => status.textContent=stage+'…')
     if (signal.aborted) return
     active=undefined
@@ -111,7 +139,10 @@ async function start() {
     active=undefined
     log.textContent=error instanceof Error ? error.message : String(error)
     log.classList.add('error')
-    diagnostics(editor,log.textContent)
+    if (designing) {
+      runError.textContent = log.textContent
+      runError.hidden = false
+    } else diagnostics(editor,log.textContent)
     pause('Failed · Run to retry')
   }
 }
@@ -141,7 +172,7 @@ button('stop').onclick=()=>{
 button('reset').onclick=()=>{
   pinned=undefined
   reset('Ready')
-  diagnostics(editor,'')
+  if (designerPanel.hidden) diagnostics(editor,'')
 }
 button('play').onclick=()=>frame?pause('Paused'):play()
 button('step').onclick=()=>{ms=Math.floor(ms/10)*10+10; pause('Paused')}

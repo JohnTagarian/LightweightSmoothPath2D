@@ -42,7 +42,7 @@ test('requires a contiguous selection of one to sixteen segments', () => {
 
 test('rejects invalid C++ identifiers, coordinates and settings', () => {
   const invalid: Partial<Settings>[] = [
-    {name: 'class'}, {name: '3x'}, {name: 'a();'}, {max: 0}, {min: -1}, {min: 3},
+    {name: 'class'}, {name:'size_t'}, {name:'uint8_t'}, {name:'NULL'}, {name:'SMOOTH_PATH_MAX_POINTS'}, {name: '3x'}, {name: 'a();'}, {max: 0}, {min: -1}, {min: 0}, {min: 3},
     {radius: -1}, {tolerance: 0.0001}, {max: Infinity}, {radius: 1e40},
     {ratios: [-1,2,3]}, {ratios: [0,0,1e-7]}, {ratios: [1,NaN,0]},
   ]

@@ -12,7 +12,9 @@ const reserved = new Set(`
   nullptr operator or or_eq private protected public register reinterpret_cast requires return
   short signed sizeof static static_assert static_cast struct switch template this thread_local
   throw true try typedef typeid typename union unsigned using virtual void volatile wchar_t while
-  xor xor_eq main setup loop smooth_path
+  xor xor_eq main setup loop smooth_path std NULL size_t ptrdiff_t max_align_t
+  intptr_t uintptr_t intmax_t uintmax_t SMOOTH_PATH_H SMOOTH_PATH_PLANNING_H SMOOTH_PATH_MAX_POINTS
+  Serial HIGH LOW PI NAN INFINITY millis micros delay pinMode digitalWrite digitalRead
 `.trim().split(/\s+/))
 
 function literal(value: number) {
@@ -37,7 +39,7 @@ export function generate(points: Point[], selected: boolean[], s: Settings) {
     throw Error('Point coordinates must be finite C++ floats.')
 
   const { name, max, min, radius, tolerance, ratios } = s
-  if (!/^[a-zA-Z]\w*$/.test(name) || name.includes('__') || reserved.has(name))
+  if (!/^[a-zA-Z]\w*$/.test(name) || name.includes('__') || reserved.has(name) || /^u?int(_fast|_least)?(8|16|32|64)_t$/.test(name))
     throw Error('Use a non-reserved C++ variable name starting with a letter.')
   if (!validFloat(max) || max <= 0) throw Error('Maximum speed must be positive.')
   if (!validFloat(min) || min < 0 || min > max) throw Error('Minimum speed must be between zero and maximum speed.')
@@ -47,6 +49,8 @@ export function generate(points: Point[], selected: boolean[], s: Settings) {
   if (ratios.length !== 3 || !ratios.every(n => validFloat(n) && n >= 0) || !Number.isFinite(sum) || sum <= 1e-6)
     throw Error('Use three non-negative ratios with a finite sum greater than 0.000001.')
 
+  if (min === 0 && ratios[0] > 0)
+    throw Error('Use a positive minimum speed to start the acceleration ramp.')
   const coords = targets.map(p => `{${literal(p.x)}, ${literal(p.y)}}`)
   const motion = coords.length === 1 ? `moveTo(${coords[0]})` : `follow({${coords.join(', ')}})`
   const declaration = (id: string) => `smooth_path::SmoothPath ${id}(${literal(max)});`

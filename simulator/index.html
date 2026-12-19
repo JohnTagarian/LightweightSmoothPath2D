@@ -14,19 +14,24 @@
     <circle cx="7" cy="24" r="3" fill="#aff4bf"/><circle cx="26" cy="10" r="3" fill="#aff4bf"/>
   </svg>
   <h1>SmoothPath<span>2D</span></h1>
-  <span class="subtitle">Motion simulator</span>
+  <div class="workspace" role="group" aria-label="Workspace">
+    <button id="code-tab" aria-pressed="true" aria-controls="code-panel">Code</button>
+    <button id="designer-tab" aria-pressed="false" aria-controls="designer">Designer</button>
+  </div>
   <span id="status" role="status">Loading compiler…</span>
 </header>
 <nav aria-label="Simulation">
-  <label>Example <select id="example"><option value="">First curve</option></select></label>
+  <label id="examples-label">Example <select id="example"><option value="">First curve</option></select></label>
   <label>Horizon <input id="duration" type="number" min="0.01" step="0.01" max="60" value="30"> s</label>
   <button id="run" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter">▶ &nbsp;Run <kbd>Ctrl ↵</kbd></button>
   <button id="stop" disabled>■ &nbsp;Stop</button>
   <button id="reset" title="Rewind playback and clear output">↺ &nbsp;Reset</button>
   <button id="compare" disabled aria-pressed="false" title="Pin this run and run another sketch">Compare</button>
 </nav>
+<pre id="run-error" role="alert" hidden></pre>
 <main>
-  <section class="code">
+  <section id="designer" aria-label="Path designer" hidden></section>
+  <section id="code-panel" class="code">
     <div class="bar">
       <h2>Sketch</h2>
       <select id="mode" aria-label="Sketch mode"><option value="short">Short C++</option><option value="full">Full sketch</option></select>
@@ -40,7 +45,7 @@
   <section class="plot">
     <div class="bar">
       <h2>Trajectory</h2>
-      <span class="guide key">Guide</span><span class="key">Trace</span>
+      <span id="guide-key" class="guide key">Guide</span><span class="key">Trace</span>
       <span class="key pin" hidden>Pinned</span>
     </div>
     <div class="field">
