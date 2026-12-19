@@ -83,9 +83,22 @@ export function createDesigner(container: HTMLElement, changed: () => void) {
       </label>`).join('') || '<small>Add two points to create a segment.</small>'
     count()
   }
+  let editingCanvas = false
+  function finishEdit() {
+    editingCanvas = false
+    window.removeEventListener('pointerup', finishEdit, true)
+    window.removeEventListener('pointercancel', finishEdit, true)
+    window.removeEventListener('blur', finishEdit)
+  }
   function onEdit(next: Point[]) {
-    remember()
-    points = next.map(p => ({...p}))
+    if (!editingCanvas) {
+      remember()
+      editingCanvas = true
+      window.addEventListener('pointerup', finishEdit, true)
+      window.addEventListener('pointercancel', finishEdit, true)
+      window.addEventListener('blur', finishEdit)
+    }
+    points = next.map((p,i) => p === points[i] ? p : {x:+p.x.toFixed(2), y:+p.y.toFixed(2)})
     selected = points.slice(1).map((_,i) => selected[i] ?? true)
     render()
     invalidate()
@@ -148,10 +161,14 @@ export function createDesigner(container: HTMLElement, changed: () => void) {
     try {
       if ([...coords.querySelectorAll('input')].some(input => !Number.isFinite(input.valueAsNumber)))
         throw new Error('Enter a number for each coordinate.')
+      if (Math.abs(settings.ratios.reduce((sum, n) => sum + n, 0) - 100) > 1e-6)
+        throw new Error('Accel, cruise and decel must total 100%.')
       const result = generate(points, selected, settings)
+      get<HTMLButtonElement>('generate').disabled = false
       error.textContent = ''
       return result
     } catch (reason) {
+      get<HTMLButtonElement>('generate').disabled = true
       error.textContent = reason instanceof Error ? reason.message : String(reason)
     }
   }
