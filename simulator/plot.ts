@@ -50,26 +50,56 @@ export function setGuides(value:typeof guide) { guide = value }
 
 let project = (p:Point) => p
 let world = (p:Point) => p
+type Design = {
+  points:Point[]
+  selected:boolean[]
+  onEdit:(points:Point[])=>void
+  draw:boolean
+}
+let design:Design | undefined
+let index = -1
+let view = {scale:1,ox:0,oy:0}
+let redraw:(()=>void) | undefined
+export function setDesign(value:Design | undefined) {
+  if (!!design !== !!value) {
+    index = -1
+    redraw = undefined
+  }
+  design = value
+  xy.style.cursor = value?.draw ? 'crosshair' : 'default'
+}
+
 export function dragging(preview:(index:number,point:Point)=>void) {
-  let index = -1
   function cursor(e:PointerEvent) {
     return {x:e.offsetX,y:e.offsetY}
   }
   function hit(e:PointerEvent) {
-    return guide?.points.findIndex(p => {
+    return (design?.points ?? guide?.points)?.findIndex(p => {
       const a = project(p)
       return Math.hypot(a.x-e.offsetX,a.y-e.offsetY) < 15
     }) ?? -1
   }
   xy.onpointerdown = e => {
+    if (design && (!e.isPrimary || e.button !== 0)) return
     index = hit(e)
+    if (index < 0 && design?.draw) design.onEdit([...design.points,world(cursor(e))])
     if (index >= 0) xy.setPointerCapture(e.pointerId)
   }
   xy.onpointermove = e => {
-    xy.style.cursor = index >= 0 ? 'grabbing' : hit(e) >= 0 ? 'grab' : 'default'
-    if (index >= 0) preview(index,world(cursor(e)))
+    if (design && !e.isPrimary) return
+    if (index >= 0) {
+      const point = world(cursor(e))
+      if (design) design.onEdit(design.points.map((p,i)=>i===index ? point : p))
+      else preview(index,point)
+    }
+    xy.style.cursor = index >= 0 ? 'grabbing' : hit(e) >= 0 ? 'grab' : design?.draw ? 'crosshair' : 'default'
   }
-  xy.onpointerup = xy.onpointercancel = () => { index = -1 }
+  xy.onpointerup = xy.onpointercancel = e => {
+    if (design && !e.isPrimary) return
+    const moved = index >= 0
+    index = -1
+    if (design && moved) redraw?.()
+  }
 }
 
 // BasicUsage prints these geometry values even though it has no motion samples.
@@ -81,11 +111,16 @@ function arcGeometry(log:string) {
 
 export function render(trace:Trace, ms:number, pinned?:Trace) {
   const {ctx,w,h,line,dot} = surface(xy)
-  const points = guide?.points ?? []
+  const plan = design
+  const points = plan?.points ?? guide?.points ?? []
   const origin = {x:0,y:0}
-  const geometry = trace.samples.length ? [] : arcGeometry(trace.console)
+  const geometry = plan || trace.samples.length ? [] : arcGeometry(trace.console)
   const sample = sampleAt(trace,ms)
   let left=0,right=0,top=0,bottom=0
+  if (plan) {
+    left = bottom = -1
+    right = top = 6
+  }
   for (const group of [points,geometry,trace.samples,pinned?.samples ?? []])
     for (const p of group) {
       left=Math.min(left,p.x); right=Math.max(right,p.x)
@@ -98,8 +133,12 @@ export function render(trace:Trace, ms:number, pinned?:Trace) {
     left=Math.min(left,x-r); right=Math.max(right,x+r)
     top=Math.max(top,y+r); bottom=Math.min(bottom,y-r)
   }
-  const scale = Math.min(Math.max(1,w-122)/Math.max(1,right-left),Math.max(1,h-94)/Math.max(1,top-bottom))
-  const ox = w/2-(left+right)*scale/2, oy = h/2+(bottom+top)*scale/2
+  if (!plan || index < 0) {
+    const scale = Math.min(Math.max(1,w-122)/Math.max(1,right-left),Math.max(1,h-94)/Math.max(1,top-bottom))
+    view = {scale,ox:w/2-(left+right)*scale/2,oy:h/2+(bottom+top)*scale/2}
+  }
+  redraw = plan && index >= 0 ? () => render(trace,ms,pinned) : undefined
+  const {scale,ox,oy} = view
   project = p => ({x:ox+p.x*scale,y:oy-p.y*scale})
   world = p => ({x:(p.x-ox)/scale,y:(oy-p.y)/scale})
   const base = 10**Math.floor(Math.log10(45/scale))
@@ -134,12 +173,20 @@ export function render(trace:Trace, ms:number, pinned?:Trace) {
       ctx.fillText(p.name,at.x+8,at.y)
     })
   }
-  const target = points.at(-1)
+  const first = plan?.selected.indexOf(true) ?? -1
+  const start = plan ? points[first] ?? points[0] : origin
+  const target = plan ? first >= 0 ? points[plan.selected.lastIndexOf(true)+1] : undefined : points.at(-1)
   const goal = sample?.goal ?? target
   const tolerance = sample?.goal?.tolerance ?? guide?.tolerance
   if (goal && tolerance) dot(project(goal),tolerance*scale,'#00816e35')
-  if (target) line([origin,...points].map(project),'#8297a5',2,[6,6])
-  if (goal) {
+  if (plan) {
+    points.slice(1).forEach((p,i)=>{
+      const segment = [project(points[i]),project(p)]
+      if (plan.selected[i]) line(segment,green,2)
+      else line(segment,'#91a4ae',2,[6,6])
+    })
+  } else if (target) line([origin,...points].map(project),'#8297a5',2,[6,6])
+  if (goal && !plan) {
     ctx.fillStyle=ink
     ctx.fillText('Start',ox+13,oy-8)
   }
@@ -155,9 +202,22 @@ export function render(trace:Trace, ms:number, pinned?:Trace) {
   if (pinned) trail(pinned,orange)
   trail(trace,green)
   const guideAtGoal = target && goal && Math.hypot(target.x-goal.x,target.y-goal.y)<.00001
-  const markers = goal && !guideAtGoal ? [...points,goal] : points
+  const markers = !plan && goal && !guideAtGoal ? [...points,goal] : points
   markers.forEach((p,i)=>{
     const q=project(p)
+    if (plan) {
+      const active = plan.selected[i] || plan.selected[i-1]
+      const color = active ? green : '#788f9c'
+      dot(q,8,color); dot(q,5,'white'); dot(q,2,color)
+      ctx.fillStyle=ink
+      let label = ''
+      for (let n=i+1;n>0;n=Math.floor((n-1)/26)) label=String.fromCharCode(65+(n-1)%26)+label
+      if (goal && Math.hypot(goal.x-p.x,goal.y-p.y)<.00001) label+=' · Goal'
+      else if (p===start) label+=' · Start'
+      const width = ctx.measureText(label).width
+      ctx.fillText(label,q.x+width+16>w?q.x-width-13:q.x+13,q.y-9)
+      return
+    }
     dot(q,8,ink); dot(q,5,'white'); dot(q,2,green)
     ctx.fillStyle=ink
     const label = i===markers.length-1 ? 'Goal' : 'P'+(i+1)
@@ -165,8 +225,15 @@ export function render(trace:Trace, ms:number, pinned?:Trace) {
     const width = ctx.measureText(text).width
     ctx.fillText(text,q.x+width+16>w?q.x-width-13:q.x+13,q.y-9)
   })
-  if (sample || goal) {
-    const p = project(sample ?? origin)
+  if (plan && goal && !points.some(p=>Math.hypot(goal.x-p.x,goal.y-p.y)<.00001)) {
+    const q=project(goal)
+    dot(q,6,green)
+    ctx.fillStyle=ink
+    ctx.fillText('Goal',q.x+12,q.y-9)
+  }
+  const robot = sample ?? (plan || goal ? start : undefined)
+  if (robot) {
+    const p = project(robot)
     dot(p,13,'#00816e35');dot(p,9,'white');dot(p,7,green)
     if (sample && speed(sample)>0) {
       const angle=Math.atan2(-sample.vy,sample.vx)
